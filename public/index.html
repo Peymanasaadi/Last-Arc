@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#f9fafc">
+<title>Last Arc</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='16' fill='none' stroke='%232546ff' stroke-width='6' stroke-dasharray='76 28' transform='rotate(40 20 20)'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="arc.css">
+</head>
+<body>
+<main id="app">
+<section id="menu" aria-label="Main menu">
+  <div id="intro">
+    <header>
+      <h1 aria-label="Last Arc">
+        <svg aria-hidden="true" viewBox="0 0 340 97">
+          <g transform="translate(18 1) skewX(-11)" fill="currentColor" fill-rule="evenodd">
+            <path d="M0 0H26V73H64V95H0Z"/>
+            <path d="M91 0H129L151 95H124L121 78H94L90 95H64ZM99 58H117L110 21H108Z"/>
+            <path d="M232 29H207V21H179V35L220 43L232 55V82L219 95H166L153 82V65H178V74H206V59L165 51L153 39V13L166 0H219L232 13Z"/>
+            <path d="M237 0H320V22H292V95H265V22H237Z"/>
+          </g>
+        </svg>
+        <svg aria-hidden="true" viewBox="0 0 271 97">
+          <g transform="translate(18 1) skewX(-11)" fill="currentColor" fill-rule="evenodd">
+            <path d="M27 0H65L87 95H60L57 78H30L26 95H0ZM35 58H53L46 21H44Z"/>
+            <path d="M90 95V0H157L170 13V52L157 64L174 95H144L130 66H116V95ZM116 21V45H144V21Z"/>
+            <path d="M254 36H228V22H201V73H228V59H254V82L241 95H188L175 82V13L188 0H241L254 13Z"/>
+          </g>
+        </svg>
+      </h1>
+      <p>Last one on the ring wins.</p>
+    </header>
+    <canvas id="mark" role="img" aria-label="A blue stick fighter dodges a shot on a breaking ring with three connected paths."></canvas>
+    <div id="options">
+      <div id="modes" role="group" aria-label="Ring size">
+        <button id="quick" aria-pressed="true">Compact<small>11 bots · 600 m</small></button>
+        <button id="full" aria-pressed="false">Full ring<small>47 bots · 2.4 km</small></button>
+      </div>
+      <div id="launch"><button class="prime" id="start">Play</button><button id="friends" hidden>Friends</button></div>
+      <div class="tools">
+        <button id="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.4a2.8 2.8 0 1 1 4.3 2.4Q12 12.6 12 14M12 17v.2"/></svg>How to play</button>
+        <button id="results"><svg viewBox="0 0 24 24"><path d="M4 6V2M4 6h4M4.5 5.8a9 9 0 1 1-1 10M12 7v5l3 2"/></svg>Match log</button>
+        <button id="audio"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="wave" d="M16 9q3 3 0 6M19 6q6 6 0 12"/></svg><span>Sound on</span></button>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="game" aria-label="Battle royale" hidden>
+ <canvas id="view" aria-label="Player view. Hold to fire."></canvas>
+ <div class="hud" id="players"><strong id="surviving">12</strong> alive <span id="kills">0 KO</span></div>
+ <div class="hud" id="warning"></div>
+ <div class="actions">
+   <button id="map" aria-label="View ring map" title="Ring map (M)"><canvas id="radar"></canvas></button>
+   <button id="pause" aria-label="Pause match" title="Pause (Esc)"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+ </div>
+ <div class="hud" id="hp"><span id="life">100 HP</span><span id="bar"><span id="ink"></span></span></div>
+ <div class="hud" id="ammo"></div>
+ <div id="tips">A D move &nbsp; · &nbsp; W S levels &nbsp; · &nbsp; Space jump &nbsp; · &nbsp; Hold J to fire &nbsp; · &nbsp; M map</div>
+ <div id="flag" hidden></div>
+ <div id="controls">
+  <div class="group move">
+   <button data-key="left" aria-label="Move left"><svg viewBox="0 0 32 32"><path d="M20 6L10 16l10 10"/></svg></button>
+   <button data-key="right" aria-label="Move right"><svg viewBox="0 0 32 32"><path d="M12 6l10 10-10 10"/></svg></button>
+  </div>
+  <div class="group levels">
+   <button data-key="up" aria-label="Go up a level"><svg viewBox="0 0 32 32"><path d="M6 14L16 5l10 9M6 25l10-9 10 9"/></svg></button>
+   <button data-key="down" aria-label="Go down a level"><svg viewBox="0 0 32 32"><path d="M6 7l10 9 10-9M6 18l10 9 10-9"/></svg></button>
+  </div>
+  <div class="group act"><button data-key="jump">Jump</button><button data-key="fire" id="fire">Fire</button></div>
+ </div>
+</section>
+<section role="dialog" aria-modal="true" aria-labelledby="heading" id="dialog" hidden>
+ <div class="sheet">
+  <div id="caption"></div>
+  <h2 id="heading"></h2>
+  <div id="explain" hidden>
+    <p>You're <b class="blue">blue</b>. Fight the <b class="red">red opponents</b> and stay on the last stretch of the ring.</p>
+    <p id="keyTip"><b>A / D</b> move. <b>W / S</b> change levels. <b>Space</b> jumps. Hold <b>J</b> or the <b>mouse button</b> to shoot. <b>M</b> opens the map. <b>Esc</b> pauses.</p>
+    <p id="padTip">Move with the single chevrons. Tap the double chevrons to change levels. Hold <b>Fire</b> to shoot. Tap the small ring to see the map.</p>
+    <p>Targeting and reloads are automatic. Walk over a green cross to heal or a blue rifle for a 25-second upgrade.</p>
+    <p>Changing levels takes you to a ladder. Move again to cancel. Tunnels block shots from above until the final arc.</p>
+    <p>When the ring splits, run away from the red ends. At the last collapse, the player closest to the center of the remaining path wins.</p>
+  </div>
+  <div id="network" hidden>
+    <p id="networkCopy"></p>
+    <input id="roomCode" aria-label="Six-character room code" placeholder="Room code" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" hidden>
+    <p id="roomStatus" role="status"></p>
+  </div>
+  <div id="summary" hidden></div>
+  <div id="overview" hidden>
+    <canvas id="world" aria-label="Ring map with your position in blue and the fracture ends in red"></canvas>
+    <p id="where"></p>
+  </div>
+  <div id="log" hidden><p>Saved in this browser.</p><div id="logbody"></div></div>
+  <button class="prime" id="primary"></button>
+  <div class="other" id="other"><button id="alt"></button><button id="back">Main menu</button></div>
+ </div>
+</section>
+</main>
+<script src="ring.js"></script>
+<script src="lines.js"></script>
+<script src="connection.js"></script>
+<script src="rooms.js"></script>
+<script src="play.js"></script>
+</body></html>
