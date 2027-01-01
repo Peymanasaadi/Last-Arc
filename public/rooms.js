@@ -46,7 +46,7 @@ const Rooms=(()=>{
  }
  function send(keys){
    const l=current;if(!l||!l.key)return;
-   l.keys={move:keys.move||0,fire:!!keys.fire};
+   l.keys={move:keys.move||0,fire:!!keys.fire,aim:keys.aim};
    const seq=++l.seq;
    post('input',{key:l.key,seq,...keys},l.abort.signal).catch(()=>{});
    if(!l.heartbeat)l.heartbeat=setInterval(()=>{if(current===l)send(l.keys)},400)

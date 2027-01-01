@@ -32,13 +32,13 @@
       </h1>
       <p>Last one on the ring wins.</p>
     </header>
-    <canvas id="mark" role="img" aria-label="A blue stick fighter dodges a shot on a breaking ring with three connected paths."></canvas>
+    <canvas id="mark" role="img" aria-label="A blue fighter and a red walker duel on a broken ring with three paths."></canvas>
     <div id="options">
       <div id="modes" role="group" aria-label="Ring size">
         <button id="quick" aria-pressed="true">Compact<small>11 bots · 600 m</small></button>
         <button id="full" aria-pressed="false">Full ring<small>47 bots · 2.4 km</small></button>
       </div>
-      <div id="launch"><button class="prime" id="start">Play</button><button id="friends" hidden>Friends</button></div>
+      <div id="launch"><button class="prime" id="start">Play</button><button id="practice" aria-label="Practice range" title="Practice with all five weapons"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg>Range</button><button id="friends" hidden>Friends</button></div>
       <div class="tools">
         <button id="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.4a2.8 2.8 0 1 1 4.3 2.4Q12 12.6 12 14M12 17v.2"/></svg>How to play</button>
         <button id="results"><svg viewBox="0 0 24 24"><path d="M4 6V2M4 6h4M4.5 5.8a9 9 0 1 1-1 10M12 7v5l3 2"/></svg>Match log</button>
@@ -48,16 +48,18 @@
   </div>
 </section>
 <section id="game" aria-label="Battle royale" hidden>
- <canvas id="view" aria-label="Player view. Hold to fire."></canvas>
- <div class="hud" id="players"><strong id="surviving">12</strong> alive <span id="kills">0 KO</span></div>
+ <canvas id="view" aria-label="Aim with the pointer and hold to fire."></canvas>
+ <div class="hud" id="players"><strong id="surviving">12</strong> <span id="countText">alive</span> <span id="kills">0 KO</span></div>
  <div class="hud" id="warning"></div>
  <div class="actions">
    <button id="map" aria-label="View ring map" title="Ring map (M)"><canvas id="radar"></canvas></button>
    <button id="pause" aria-label="Pause match" title="Pause (Esc)"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
  </div>
- <div class="hud" id="hp"><span id="life">100 HP</span><span id="bar"><span id="ink"></span></span></div>
- <div class="hud" id="ammo"></div>
- <div id="tips">A D move &nbsp; · &nbsp; W S levels &nbsp; · &nbsp; Space jump &nbsp; · &nbsp; Hold J to fire &nbsp; · &nbsp; M map</div>
+ <div class="hud" id="hp"><span id="life">100 HP</span><span id="bar"><span id="ink"></span></span><span id="shield" hidden></span></div>
+ <button id="ammo" class="hud" title="Reload (R)" aria-label="Reload"></button>
+ <div id="belt" role="group" aria-label="Weapon slots"></div>
+ <button id="use" data-key="use" hidden><kbd>E</kbd> Open crate</button>
+ <div id="tips">A D move &nbsp; · &nbsp; W S levels &nbsp; · &nbsp; Space jump &nbsp; · &nbsp; Q switch &nbsp; · &nbsp; R reload &nbsp; · &nbsp; M map</div>
  <div id="flag" hidden></div>
  <div id="controls">
   <div class="group move">
@@ -68,7 +70,7 @@
    <button data-key="up" aria-label="Go up a level"><svg viewBox="0 0 32 32"><path d="M6 14L16 5l10 9M6 25l10-9 10 9"/></svg></button>
    <button data-key="down" aria-label="Go down a level"><svg viewBox="0 0 32 32"><path d="M6 7l10 9 10-9M6 18l10 9 10-9"/></svg></button>
   </div>
-  <div class="group act"><button data-key="jump">Jump</button><button data-key="fire" id="fire">Fire</button></div>
+  <div class="group act"><button data-key="jump">Jump</button><button data-key="fire" id="fire" aria-label="Drag to aim and fire">Fire</button></div>
  </div>
 </section>
 <section role="dialog" aria-modal="true" aria-labelledby="heading" id="dialog" hidden>
@@ -77,10 +79,11 @@
   <h2 id="heading"></h2>
   <div id="explain" hidden>
     <p>You're <b class="blue">blue</b>. Fight the <b class="red">red opponents</b> and stay on the last stretch of the ring.</p>
-    <p id="keyTip"><b>A / D</b> move. <b>W / S</b> change levels. <b>Space</b> jumps. Hold <b>J</b> or the <b>mouse button</b> to shoot. <b>M</b> opens the map. <b>Esc</b> pauses.</p>
-    <p id="padTip">Move with the single chevrons. Tap the double chevrons to change levels. Hold <b>Fire</b> to shoot. Tap the small ring to see the map.</p>
-    <p>Targeting and reloads are automatic. Walk over a green cross to heal or a blue rifle for a 25-second upgrade.</p>
-    <p>Changing levels takes you to a ladder. Move again to cancel. Tunnels block shots from above until the final arc.</p>
+    <p id="keyTip"><b>A / D</b> move. <b>W / S</b> change levels. <b>Space</b> jumps. Aim with the pointer and hold <b>left click</b> or <b>J</b> to fire. <b>E</b> opens a nearby crate.</p>
+    <p class="keyboardHelp">Use <b>1–5</b>, <b>Q</b> or the wheel to switch guns. <b>R</b> reloads. <b>M</b> opens the map. <b>Esc</b> opens the menu.</p>
+    <p id="padTip">Move with the single chevrons. Tap the double chevrons to change levels. Drag <b>Fire</b> to aim and shoot, or hold a point on the arena. Tap a weapon to switch, its ammo to reload, or the ring to see the map.</p>
+    <p>Open yellow crates for a weapon and health or shield. Pick up green crosses and blue shields from defeated robots. Empty guns reload automatically.</p>
+    <p>Walkers fire in bursts. Drones hover above the path. Change levels to reach a ladder. Move again to cancel. Tunnels block shots from above until the final arc.</p>
     <p>When the ring splits, run away from the red ends. At the last collapse, the player closest to the center of the remaining path wins.</p>
   </div>
   <div id="network" hidden>
@@ -99,6 +102,7 @@
  </div>
 </section>
 </main>
+<script src="combat.js"></script>
 <script src="ring.js"></script>
 <script src="lines.js"></script>
 <script src="connection.js"></script>

@@ -10,12 +10,12 @@ const root=path.join(__dirname,'..');
 const client=path.join(root,fs.existsSync(path.join(root,'public','ring.js'))?'public':'dist');
 const Ring=require(path.join(client,'ring.js'));
 const types={html:'text/html',js:'text/javascript',css:'text/css'};
-const assets=new Set(['index.html','arc.css','ring.js','connection.js','lines.js','rooms.js','play.js']);
+const assets=new Set(['index.html','arc.css','combat.js','ring.js','connection.js','lines.js','rooms.js','play.js']);
 const symbols='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const code=()=>Array.from({length:6},()=>symbols[randomInt(symbols.length)]).join('');
 const round=v=>Math.round(v*1000)/1000;
 const clampAxis=n=>n===1||n===-1?n:0;
-const previousInput=()=>({seq:0,move:0,fire:false,jump:false,layer:0,cancel:false,shot:false,last:0});
+const previousInput=()=>({seq:0,aim:null,slot:null,use:false,cycle:0,reload:false,move:0,fire:false,jump:false,layer:0,cancel:false,shot:false,last:0});
 const frameTime=1000/60;
 
 function view(g,member,humans){
@@ -25,12 +25,12 @@ function view(g,member,humans){
  function pose(q){
    const {id,s,z,move,pace,layer,dir,climb,life,bot,gun,weaponAngle,dead,jump}=q;
    const p={id:remap(id),s:round(s),z:round(z),move:round(move),pace:round(phase(pace)),layer,dir,
-      climb,life:round(life),bot,gun,weaponAngle:round(weaponAngle),dead,jump:round(jump),
+      climb,life:round(life),bot,gun,robot:q.robot,warning:round(q.warning||0),shield:q.shield,weaponAngle:round(weaponAngle),dead,jump:round(jump),
       flash:round(Math.max(0,q.flash)),hit:round(Math.max(0,q.hit))};
-   if(q===me)Object.assign(p,{ammo:q.ammo,load:round(q.load),boost:round(q.boost),going:q.going,door:q.door,kills:q.kills});
+   if(q===me)Object.assign(p,{ammo:q.ammo,load:round(q.load),mag:q.mag,aim:q.aim,going:q.going,door:q.door,kills:q.kills});
    return p
  }
- const others=g.people.filter(q=>q!==me&&!q.dead&&near(q,45)&&(g.final||((me.z< -3.4)===(q.z< -3.4))));
+ const others=g.people.filter(q=>q!==me&&!q.dead&&near(q,49)&&(g.final||((me.z< -3.4)===(q.z< -3.4))));
  const events=[];
  for(const e of g.events){
    if(e.t<=member.lastEvent)continue;
@@ -42,7 +42,7 @@ function view(g,member,humans){
  member.lastEvent=g.t;
  return {kind:'frame',n:g.n,seed:g.seed,t:g.t,tick:g.tick,L:g.L,R:g.R,wait:g.wait,duration:g.duration,
    open:g.open,limit:g.limit,shift:g.shift,low:g.low,high:g.high,final:g.final,over:g.over,alive:g.alive,
-   people:[pose(me),...others.map(pose)],items:g.items.filter(i=>i.ready<=g.t&&near(i,45)),events,stats:me.stats,humans}
+   people:[pose(me),...others.map(pose)],crates:g.crates.filter(c=>near(c,45)),items:g.items.filter(i=>i.ready<=g.t&&near(i,45)),events,stats:me.stats,humans}
 }
 function phase(angle){return angle%(Math.PI*2)}
 function createMatchServer({origin=process.env.GAME_ORIGIN||''}={}){
@@ -77,9 +77,8 @@ function createMatchServer({origin=process.env.GAME_ORIGIN||''}={}){
  function begin(r){
    const g=r.game=Ring.start(r.size,randomInt(1,999999));
    g.multi=true;r.humans=r.members.length;
-   // Omit the solo tutorial power-up. All players use the same map loot.
-   g.items.pop();Ring.bounds(g);
-   r.members.forEach((m,id)=>{m.id=id;g.people[id].bot=false;g.people[id].dir=id%2?-1:1});
+   Ring.bounds(g);
+   r.members.forEach((m,id)=>{m.id=id;Ring.human(g.people[id]);g.people[id].dir=id%2?-1:1});
    r.next=performance.now()+frameTime;
    broadcast(r)
  }
@@ -90,7 +89,9 @@ function createMatchServer({origin=process.env.GAME_ORIGIN||''}={}){
      for(const m of r.members){
        const i=m.keys;
        if(now-i.last>1400){i.move=0;i.fire=false}
-       players[m.id]={move:i.move,fire:i.fire||i.shot,layer:i.layer,jump:i.jump,cancel:i.cancel};
+       players[m.id]={move:i.move,fire:i.fire||i.shot,shot:i.shot,layer:i.layer,jump:i.jump,cancel:i.cancel,
+         aim:i.aim,use:i.use,cycle:i.cycle,slot:i.slot,reload:i.reload};
+       i.use=i.reload=false;i.slot=null;i.cycle=0;
        i.shot=i.jump=i.cancel=false;i.layer=0
      }
      Ring.step(g,{players});
@@ -177,6 +178,10 @@ function createMatchServer({origin=process.env.GAME_ORIGIN||''}={}){
     const k=m.keys;
     if(Number.isSafeInteger(data.seq)&&data.seq>k.seq){
       k.seq=data.seq;k.last=now;k.move=clampAxis(data.move);k.fire=data.fire===true;
+      if(Number.isFinite(data.aim)&&Math.abs(data.aim)<=Math.PI)k.aim=data.aim;
+      k.use||=data.use===true;k.reload||=data.reload===true;
+      if(Number.isInteger(data.slot)&&data.slot>=0&&data.slot<Ring.guns.length){k.slot=data.slot;k.cycle=0}
+      if(clampAxis(data.cycle)){k.cycle=data.cycle;k.slot=null}
       k.shot||=data.shot===true;k.jump||=data.jump===true;k.cancel||=data.cancel===true;
       const layer=clampAxis(data.layer);if(layer){k.layer=layer;k.cancel=false}
     }

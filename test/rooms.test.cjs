@@ -38,7 +38,7 @@ async function service(t){
 test('The local host serves the configured client and limits requests to the selected origin',async t=>{
  const {url}=await service(t);
  const home=await (await fetch(url)).text();assert.ok(home.includes('Last Arc'));
- for(const asset of ['connection.js','ring.js','lines.js','rooms.js','play.js','arc.css']){
+ for(const asset of ['connection.js','combat.js','ring.js','lines.js','rooms.js','play.js','arc.css']){
    const response=await fetch(url+'/'+asset);assert.equal(response.status,200);
    const body=await response.text();assert.ok(body.length>20);if(asset==='connection.js')assert.match(body,/location.origin/)
  }
@@ -59,7 +59,12 @@ test('Two browsers share a room, move independently, see the same elimination an
  a.rooms.send({move:1});b.rooms.send({move:-1});
  await until(()=>a.latest.t>.95&&b.latest.t>.95);
  assert.equal(a.latest.people[0].move,8);assert.equal(b.latest.people[0].move,-8);
- a.rooms.send({fire:true});b.rooms.send({move:0});
+ // Stop on both clients and aim using the actual curved arena, including seam spawns.
+ a.rooms.send({move:0});b.rooms.send({move:0});
+ await until(()=>a.latest.people[0].move===0&&a.latest.people.find(p=>p.id===2)?.move===0);
+ const {people,L,R}=a.latest;
+ const ds=(people.find(p=>p.id===2).s-people[0].s+1.5*L)%L-L/2;
+ a.rooms.send({fire:true,aim:ds/(2*R)});
  await until(()=>b.latest.people[0].dead&&a.latest.stats.kills===1,7000);
  assert.equal(b.latest.stats.place,12);assert.equal(b.latest.stats.cause,'Duel');
  const same=a.frames.find(f=>f.tick===b.latest.tick);assert.equal(same.alive,b.latest.alive);
@@ -88,3 +93,29 @@ test('48 independent local clients can join and receive the same starting state'
  assert.ok(first.every(g=>g.alive===48&&g.humans===48));
  assert.ok(users.every(u=>u.errors.length===0))
 })
+
+test('Authority shares opened crates and validates new controls, leaving hits to the server',async t=>{
+ const {connect}=await service(t);
+ const host=connect({create:true,n:12});await until(()=>host.lobby);
+ const guest=connect({code:host.lobby.code});await until(()=>guest.lobby);
+ await host.rooms.start();await until(()=>host.latest&&guest.latest);
+ const origin=host.latest.people[0].s;
+ const c=host.latest.crates.find(x=>x.l===0&&Math.abs(x.s-origin)<2.85);
+ assert.ok(c);
+ assert.equal(guest.latest.people[0].robot,null);assert.equal(guest.latest.people[0].life,100);
+ host.rooms.send({use:true,aim:-1.1});
+ await until(()=>host.latest.stats.crates===1&&guest.latest.crates.some(x=>x.s===c.s&&x.opened!=null));
+ const hero=host.latest.people[0];
+ assert.equal(hero.shield,30);assert.equal(hero.gun,c.gun);
+ assert.equal(guest.latest.people[0].shield,0);
+ host.rooms.send({slot:0,aim:-1.1});
+ await until(()=>host.latest.people[0].gun===0);
+ await wait(175);host.rooms.send({shot:true,aim:-1.1,slot:20,damage:999});
+ await until(()=>host.latest.stats.shots>0);
+ assert.equal(host.latest.stats.hit,0);assert.equal(host.latest.people[0].gun,0);
+ assert.equal(guest.latest.people[0].life,100);
+ assert.ok(Math.abs(guest.latest.people.find(q=>q.id===1).weaponAngle+1.1)<.01);
+ host.rooms.send({reload:true,aim:0});
+ await until(()=>host.latest.people[0].load>0);
+ assert.deepEqual(host.errors,[]);assert.deepEqual(guest.errors,[])
+});

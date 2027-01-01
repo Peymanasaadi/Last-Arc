@@ -3,31 +3,63 @@
 const Ring = (()=>{
 const tau=2*Math.PI,clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),wrap=(x,L)=>((x%L)+L)%L;
 const lane=['Tunnel','Street','Skyrail'];
-const guns=[{name:'Carbine',dmg:12,rate:.155,rounds:20,range:23,reload:1.35},{name:'Burst rifle',dmg:14,rate:.117,rounds:24,range:25,reload:1.55}];
+const combat=(typeof module==='undefined'?createCombat:require('./combat.js'))({diff,event,eliminate,maxLife});
+const {guns,select,trace,point,shoot,nearestCrate}=combat;
 function random(seed){let s=seed|0;return ()=>{s=Math.imul(1664525,s)+1013904223|0;return (s>>>0)/4294967296}}
 function score(){
- return {dmg:0,kills:0,route:[0,0,0],switches:0,shots:0,hit:0,contact:null,place:null,cause:'',loot:0}
+ return {dmg:0,kills:0,route:[0,0,0],switches:0,shots:0,hit:0,contact:null,place:null,cause:'',loot:0,crates:0,robots:0}
 }
 function start(n,seed=448,autoplay=false){
  const rng=random(seed),L=n*50,R=L/tau,duration=n===12?165:420,wait=n===12?26:58;
- const g={n,seed,rng,R,L,duration,wait,t:0,limit:L/2,shift:0,open:false,final:false,alive:n,over:false,events:[],people:[],items:[],autoplay,phase:0,tick:0,
+ const g={n,seed,rng,R,L,duration,wait,t:0,limit:L/2,shift:0,open:false,final:false,alive:n,over:false,events:[],people:[],items:[],crates:[],autoplay,tick:0,
   stats:score()};
  // Pairings put an encounter within reach while reserving quieter gaps.
  const offset=(n+(rng()>.5?-1:1)*(2+Math.floor(rng()*(n*.76)))+.5)*25;
  for(let i=0;i<n;i++){
   const s=wrap(offset+100*Math.floor(i/2)+(i%2?29:0)+(i?8*(rng()-.5):0),L)-L/2;
   const layer=i<2?0:(rng()<.4?0:rng()<.5?-1:1);
-  const p={id:i,stats:i===0?g.stats:score(),s,z:layer*8,layer,move:0,pace:0,jump:0,vz:0,dir:i%2?-1:1,life:100,gun:0,ammo:20,cd:0,load:0,boost:0,hit:0,dead:false,kills:0,
+  const p={id:i,stats:i===0?g.stats:score(),s,z:layer*8,layer,move:0,pace:0,jump:0,vz:0,dir:i%2?-1:1,life:100,shield:0,aim:i%2?Math.PI:0,robot:null,hit:0,dead:false,kills:0,
    bot:i!==0||autoplay,intent:0,going:0,door:0,climb:0,think:0,explore:rng()*4+2,run:rng()>.5?1:-1,target:null,brave:rng(),burst:0,delay:0,flash:0,weaponAngle:0};
+  // Robot opponents occupy normal slots. The server resets any slot taken by a human.
+  if(i%4===1)p.robot='walker';
+  if(i%4===2)p.robot='drone';
+  p.life=maxLife(p);
+  combat.arm(p,p.robot==='drone'?2:p.robot==='walker'?4:0);
   g.people.push(p)
  }
+ // One street crate per ladder span, with alternating upper and lower caches.
+ const loot=random(seed^92377);
  for(let i=0;i<L/25;i++){
-  const layer=i%3-1;
-  g.items.push({s:i*25+6.25-L/2,l:layer,type:i%2,ready:0});
-  if(i%2===0)g.items.push({s:i*25-6.25-L/2,l:0,type:i%4===0?1:0,ready:0})
+   const s=i*25-L/2;
+   for(const l of [0,i%2===0?1:-1]){
+     const gun=2+Math.floor(loot()*3);
+     g.crates.push({s:s+(l?7.5:14.85),l,gun,shield:l!==-1,opened:null})
+   }
+   g.items.push({s:s+4.1,l:i%3-1,type:0,ready:0})
  }
- // Keep the opening tutorial pickup clear of the ordinary loot grid.
- g.items.push({s:g.people[0].s+4.4,l:0,type:1,ready:0});
+ bounds(g);
+ return g
+}
+function maxLife(p){return p.robot==='walker'?125:p.robot==='drone'?66:100}
+function human(p){
+ p.bot=false;p.robot=null;p.life=100;p.shield=0;
+ combat.arm(p)
+}
+function practice(){
+ const g=start(12,753);
+ g.practice=true;
+ const hero=g.people[0];hero.s=12.5;hero.dir=1;
+ combat.arm(hero,0,true);
+ const sample=g.people[1];g.people=[hero];
+ for(let i=-12;i<12;i++){
+   for(const l of [0,i%2?1:-1]){
+     // Keep the first two targets within thumb reach on portrait displays.
+     const s=l?(i===1?18.75:i*25+8):i===0?5.55:i===1?19.55:i*25+1;
+     const q={...sample,id:g.people.length,s,z:l*8,layer:l,robot:(i+l)%2?'walker':'drone',stats:score(),dir:s>12.5?-1:1};
+     q.life=maxLife(q);combat.arm(q);g.people.push(q)
+   }
+ }
+ g.alive=g.people.length;
  return g
 }
 // The opening fracture is opposite s=0. As it widens, the two edges advance at different rates.
@@ -46,55 +78,19 @@ function bounds(g){
 function diff(g,x,y){return g.open?x-y:wrap(x-y+g.L/2,g.L)-g.L/2}
 function left(g,s){return g.limit-Math.abs(s-g.shift)}
 function xy(g,p){const a=p.s/g.R,r=g.R+p.z+.95;return {x:r*Math.sin(a),y:-r*Math.cos(a)}}
-function select(g,p){
- let best=Infinity,ans=null,range=guns[p.gun].range;
- for(const t of g.people){
-  if(t===p||t.dead)continue;
-  const d=diff(g,t.s,p.s);
-  if(Math.abs(d)>range+2)continue;
-  // Tunnel walls are opaque until the two floors break apart in the final arena.
-  if(!g.final&&((p.z<-3.4)!==(t.z<-3.4)))continue;
-  let a=d/g.R,r=g.R+t.z+.95;
-  const x=Math.sin(a)*r,y=g.R+p.z+.95-Math.cos(a)*r;
-  const dist=Math.hypot(x,y);
-  if(dist>range||dist>=best)continue;
-  if(!g.final&&p.z>=-3.4&&Math.min(t.z,p.z)>=0){
-   // Check the midpoint of the ray against the round horizon.
-   if(Math.hypot(x*.5,g.R+p.z+.95-y*.5)<g.R-.05)continue
-  }
-  best=dist;ans={target:t,dist,d,x,y}
- }
- return ans
-}
 function event(g,type,o={}){g.events.push({type,t:g.t,...o})}
 function eliminate(g,p,cause,killer){
  if(p.dead)return;
  p.life=0;p.dead=true;
  p.stats.place=g.alive;p.stats.cause=killer&&!killer.bot?'Duel':cause;p.stats.time=g.t;
  if(killer){killer.kills++;killer.stats.kills++;if(!killer.bot)event(g,'kill',{by:killer.id})}
- event(g,'out',{s:p.s,z:p.z});
+ if(p.robot){
+   if(killer)killer.stats.robots++;
+   if(!g.practice)g.items.push({s:p.s,l:p.layer,type:p.robot==='walker'?1:0,ready:g.t+.26,expires:g.t+24})
+ }
+ if(g.practice)p.returnAt=g.t+1.35;
+ event(g,'out',{s:p.s,z:p.z,robot:p.robot});
  g.alive--;
-}
-function shoot(g,p,aim){
- const gun=guns[p.gun];p.cd=gun.rate;p.flash=.075;p.ammo--;
- if(p.ammo===0)p.load=gun.reload;
- p.stats.shots++;
- let hit=false;
- if(aim&&aim.dist>.05){p.dir=aim.x<0?-1:1;p.weaponAngle=Math.atan2(aim.y,Math.abs(aim.x))}
- if(aim&&(g.t>2||!p.bot)){
-  const q=aim.target;
-  const acc=p.bot?.36-.125*aim.dist/gun.range+.14*p.brave:.96-.12*aim.dist/gun.range;
-  hit=g.rng()<acc;
-  if(hit){
-   const dmg=(p.bot?(q.bot?(g.n===12?2.55:1.67)+Math.pow(g.t/g.duration,2)*5:(q.jump>0?3:g.t<12?4:7)):gun.dmg)*(p.gun===1&&p.bot?1.15:1);
-   p.stats.hit++;p.stats.dmg+=Math.min(q.life,dmg);
-   q.life-=dmg;q.hit=.18;
-   if(q.life<=0)eliminate(g,q,'Crossfire',p)
-  }
- }
- if(g.multi||!p.bot||Math.abs(diff(g,p.s,g.people[0].s))<40){
-  event(g,'shot',{s:p.s,z:p.z,dir:p.dir,dx:aim?aim.x:p.dir*gun.range,dy:aim?aim.y+(hit?0:1.9):0,by:p.id,hit})
- }
 }
 function change(g,p,d){
  if(p.climb||p.going||d===0||p.layer+d>1||p.layer+d< -1)return;
@@ -119,10 +115,11 @@ function decide(g,p){
  if(press){
   p.intent=Math.sign(g.shift-p.s);p.going=0;
  }else if(near&&(best<58||g.final)){
-  p.intent=Math.abs(d)<6?(p.brave>.5?0:-Math.sign(d)):Math.sign(d);
+  const stop=p.robot==='drone'?10:p.robot==='walker'?7:5;
+  p.intent=Math.abs(d)<stop?(p.robot==='walker'||Math.abs(d)>stop-2?0:-Math.sign(d)):Math.sign(d);
   if(near.bot&&Math.abs(d)<19&&!g.final&&p.life<74&&(g.t+p.id*4)%13<6)p.intent=-Math.sign(d);
   if(!p.climb&&near.layer!==p.layer&&(!g.final||g.rng()<.04)&&g.rng()<.26)change(g,p,Math.sign(near.layer-p.layer));
-  if(Math.abs(d)<18&&g.rng()<.085&&p.layer!==-1&&p.jump===0)p.vz=7.5
+  if(!p.robot&&Math.abs(d)<18&&g.rng()<.085&&p.layer!==-1&&p.jump===0)p.vz=7.5
  }else{
   if(p.explore<=0){p.run=near&&g.rng()<.68?Math.sign(d):-p.run;p.explore=2+g.rng()*6;if(g.rng()<.33)change(g,p,p.layer?-p.layer:g.rng()<.5?-1:1)}
   p.intent=p.run
@@ -132,19 +129,28 @@ function decide(g,p){
 function step(g,input={},dt=1/60){
  if(g.over)return;
  if(g.tick===0)bounds(g);
- g.dt=dt;g.t+=dt;g.tick++;bounds(g);
+ g.dt=dt;g.t+=dt;g.tick++;
+ if(!g.practice)bounds(g);
+ if(g.tick%30===0)g.items=g.items.filter(it=>!it.expires||it.expires>g.t);
+ const idle={};
+ const keysFor=p=>p.bot?idle:input.players?input.players[p.id]||idle:p.id===0?input:idle;
  while(g.events.length&&g.t-g.events[0].t>1.2)g.events.shift();
- 
+
  for(const p of g.people){
+  if(g.practice&&p.bot){
+    if(p.dead&&g.t>=p.returnAt){p.life=maxLife(p);p.dead=false;g.alive++}
+    p.z=8*p.layer+(p.robot==='drone'?1.65+.8*Math.sin(g.t*2.1+p.id):0);
+    p.hit-=dt;continue
+  }
   if(p.dead)continue;
-  if(g.alive===1)break;
+  if(!g.practice&&g.alive===1)break;
   p.stats.route[p.layer+1]+=dt;
-  p.cd-=dt;p.think-=dt;p.explore-=dt;p.flash-=dt;p.hit-=dt;
-  if(p.load>0){p.load-=dt;if(p.load<=0){p.ammo=guns[p.gun].rounds;p.load=0}}
-  if(p.boost>0){p.boost-=dt;if(p.boost<=0){p.gun=0;p.ammo=Math.min(20,p.ammo)}}
+  const keys=keysFor(p);
+  p.think-=dt;p.explore-=dt;p.flash-=dt;p.hit-=dt;
+  combat.tickWeapon(p,keys,dt);
   if(p.bot)decide(g,p);
   else{
-   const keys=input.players?input.players[p.id]||{}:input;
+   if(keys.use)combat.openCrate(g,p);
    p.intent=keys.move||0;
    if(keys.layer){if(p.going)p.going=0;change(g,p,keys.layer)}
    if(keys.cancel)p.going=0;
@@ -167,12 +173,13 @@ function step(g,input={},dt=1/60){
     p.stats.switches++
    }
   }else{
-   const speed=p.bot?(g.open&&left(g,p.s)<25?7.7:4.1+p.brave*2.45):8;
+   const speed=p.bot?(g.open&&left(g,p.s)<25?7.7:p.robot==='walker'?3.5:p.robot==='drone'?6.45:4.1+p.brave*2.45):8;
    p.move=p.intent*speed;p.pace+=Math.abs(p.move)*dt*2.8;
    if(p.move)p.dir=Math.sign(p.move);
    p.vz-=24*dt;p.jump+=p.vz*dt;
    if(p.jump<=0){p.jump=0;p.vz=0}
    p.z=p.layer*8+p.jump;
+   if(p.robot==='drone')p.z+=1.25+.66*Math.sin(g.t*2.4+p.id*3.7);
    p.s+=p.move*dt*g.R/(g.R+p.z);
    if(!g.open)p.s=wrap(p.s+g.L/2,g.L)-g.L/2;
   }
@@ -183,20 +190,19 @@ function step(g,input={},dt=1/60){
   if(g.tick%5===0){
    for(const item of g.items){
     if(item.ready>g.t||item.l!==p.layer||Math.abs(diff(g,item.s,p.s))>1.4)continue;
-    if(item.type===1){
-     if(p.boost>8)continue;
-     p.gun=1;p.boost=25;p.ammo=24;p.load=0
-    }else{
-     if(p.life>=94)continue;
-     p.life=Math.min(100,p.life+36)
-    }
+    const count=combat.supply(p,item.type===1);
+    if(!count)continue;
+    if(item.expires)item.expires=g.t;
     item.ready=g.t+33;
-    if(!p.bot){p.stats.loot++;event(g,'loot',{by:p.id,name:item.type?'Burst rifle  +25s':'Med kit  +36'})}
+    if(!p.bot){
+     p.stats.loot++;
+     event(g,'loot',{by:p.id,name:'+'+count+(item.type===1?' shield':' HP')})
+    }
    }
   }
  }
  // Soft separation prevents stacked silhouettes on a shared ladder exit.
- for(let i=1;i<g.people.length;i++){
+ if(!g.practice)for(let i=1;i<g.people.length;i++){
   const p=g.people[i];if(p.dead||p.climb)continue;
   for(let j=0;j<i;j++){
    const q=g.people[j];if(q.dead||q.climb||Math.abs(p.z-q.z)>.8)continue;
@@ -208,21 +214,37 @@ function step(g,input={},dt=1/60){
   }
  }
  for(const p of g.people){
-  if(p.dead||g.alive===1)continue;
-  const aim=select(g,p);
-  if(aim&&p.stats.contact===null)p.stats.contact=g.t;
-  if(aim){p.dir=aim.x<0?-1:1;p.weaponAngle=Math.atan2(aim.y,Math.abs(aim.x))}
-  else p.weaponAngle=-.08;
+  if(p.dead||(!g.practice&&g.alive===1)||(g.practice&&p.bot))continue;
+  const keys=keysFor(p);
   if(p.bot){
-   if(!aim){p.target=null;continue}
-   if(p.target!==aim.target.id){p.target=aim.target.id;p.delay=.4+g.rng()*.8;p.burst=4+Math.floor(g.rng()*5)}
-   p.delay-=dt;if(p.delay>0)continue;
-  }else if(!(input.players?input.players[p.id]?.fire:input.fire))continue;
-  if(p.cd<=0&&p.load<=0&&p.ammo&&(!p.bot||g.t>1.2)){
-   shoot(g,p,aim);
-   if(p.bot&&--p.burst===0){p.delay=.48+g.rng()*1.1;p.burst=3+Math.floor(g.rng()*6)}
+    const aim=select(g,p);
+    if(!aim){
+      p.target=null;p.volley=0;p.weaponAngle=-.08;p.warning=0;
+      continue
+    }
+    point(p,Math.atan2(aim.y,aim.x));
+    if(p.target!==aim.target.id){
+      p.target=aim.target.id;p.delay=.72+g.rng()*.65;p.burst=p.robot==='walker'?3:5+Math.floor(g.rng()*4)
+    }
+    p.delay-=dt;
+    p.warning=p.delay>0&&p.delay<.55?1-p.delay/.55:0;
+    if(p.delay>0||g.t<2)continue
+  }else{
+    if(Number.isFinite(keys.aim))point(p,keys.aim);
+    else if(p.move)point(p,p.move<0?Math.PI:0);
+    if(p.stats.contact===null&&select(g,p))p.stats.contact=g.t;
+    if(keys.shot)p.bufferUntil=g.t+.135;
+    if(!keys.fire&&!p.volley&&!(p.bufferUntil>=g.t))continue
+  }
+  if(p.cd<=0&&p.load<=0&&p.ammo){
+    shoot(g,p);p.bufferUntil=0;
+    if(p.bot&&--p.burst===0){
+      p.delay=(p.robot==='walker'?1.42:.65)+g.rng()*.85;
+      p.burst=p.robot==='walker'?3:5+Math.floor(g.rng()*4)
+    }
   }
  }
+ if(g.practice)return;
  if((g.t>=g.duration||g.limit<=2.201)&&g.alive>1){
   const rank=g.people.filter(p=>!p.dead).sort((x,y)=>Math.abs(y.s-g.shift)-Math.abs(x.s-g.shift)||x.life-y.life);
   for(let j=0;j<rank.length-1;j++)eliminate(g,rank[j],'Final fracture')
@@ -233,6 +255,6 @@ function step(g,input={},dt=1/60){
   if(winner){winner.stats.cause='Last survivor';winner.stats.time=g.t;winner.stats.place=1}
  }
 }
-return {start,step,bounds,select,xy,diff,left,wrap,clamp,random,guns,lane}
+return {start,practice,human,maxLife,step,bounds,select,trace,nearestCrate,xy,diff,left,wrap,clamp,random,guns,lane}
 })();
 if(typeof module!=='undefined')module.exports=Ring;

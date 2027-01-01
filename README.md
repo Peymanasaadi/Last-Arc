@@ -2,31 +2,50 @@
 
 A side-view battle royale on a shrinking planet. Run around a continuous ring until it breaks. After the split, escape the two red ends. The player stays upright in the center of the screen as the terrain rotates.
 
-## Play in a browser
+## Play
 
-Open `public/index.html` on a computer. This version runs locally with bots, with no install, build, account, or external assets. The same files work on a static host. For a phone, use the hosted link.
+[Play Last Arc](https://last-arc.vercel.app) or open `public/index.html` on a computer. The browser game runs without a build, install, account or external assets. The **Range** lets you try every weapon on moving and stationary targets without a time limit.
 
 | Mode | Circumference | Total slots | Solo opponents |
 | --- | ---: | ---: | ---: |
 | Compact | 600 m | 12 | 11 bots |
 | Full ring | 2.4 km | 48 | 47 bots |
 
-The three paths are the skyrail, street and tunnel. Ladders appear every 25 m. Your character is blue. Red marks opponents and hazards. Green crosses restore health. Blue rifles upgrade your weapon for 25 seconds. Fire automatically tracks the nearest exposed opponent in range. The tunnel blocks shots from outside until the final arc. If several players survive the last collapse, the closest to the middle of the remaining path wins.
+Run between the skyrail, street and tunnel. Ladders appear every 25 m. Your fighter is blue. Rival fighters, hovering drones and armored walkers compete for the remaining places. Look for a flash in a robot's visor just before it attacks. Walkers fire volleys and drop shields. Drones drop health.
+
+Aim along the dotted line. A red reticle means the central shot intersects an opponent. Shots stop at the first target or solid surface. A missed shot can strike a wall. The curved road protects the tunnel until the final arc. If multiple players survive the collapse, the player closest to the middle of the remaining path wins.
 
 | Action | Computer | Phone |
 | --- | --- | --- |
 | Move | A / D or left and right arrows | Single chevrons |
 | Take the nearest ladder | W / S or up and down arrows | Double chevrons |
 | Jump | Space | Jump |
-| Fire | Hold J, F or left mouse | Hold Fire |
+| Aim and fire | Point and hold left click, J or F | Drag Fire or hold a point in the arena |
+| Open a yellow crate | E or click Open crate | Tap Open crate |
+| Switch weapons | 1–5, Q or mouse wheel | Tap an unlocked weapon |
+| Reload | R | Tap the ammo counter |
 | Ring map | M | Tap the small ring |
 | Match menu | Esc or P | Pause icon |
 
-Moving cancels the approach to a ladder. The map pauses solo play. In a shared match the game continues while menus are open. Match history stays in this browser and can be exported as CSV.
+Moving cancels an approach to a ladder. The map pauses solo play. Shared matches continue while menus are open. Match history stays in this browser and can be exported as CSV. Range sessions do not enter the match log.
+
+## Equipment
+
+You start with a carbine and a shotgun. Each yellow crate opens once, granting a gun and up to 30 shield or 36 HP. A new weapon equips automatically. A duplicate refills that gun's magazine. Armor absorbs damage first and caps at 50. Walk over blue shields and green crosses to collect them.
+
+| Slot | Weapon | Magazine | Range | Firing pattern |
+| ---: | --- | ---: | ---: | --- |
+| 1 | Carbine | 22 | 27 m | Steady automatic fire |
+| 2 | Shotgun | 6 | 14 m | Seven pellets centered on the pointer |
+| 3 | SMG | 36 | 19 m | Rapid close-range fire |
+| 4 | Rail rifle | 5 | 41 m | Heavy, slow precision shots |
+| 5 | Burst rifle | 24 | 31 m | Three rounds per burst |
+
+Switching weapons preserves magazine counts. Empty weapons reload automatically. In the shared game, the server resolves aim, hits, weapon ownership and who opens a crate first.
 
 ## Deploy the browser version with GitHub and Vercel
 
-1. Unzip the archive. Create a [GitHub repository](https://github.com/new) and upload the extracted contents together. The top level should contain `public/`, `server/`, `test/`, `README.md` and `vercel.json`.
+1. Use the current repository files. The original ZIP is an earlier prototype. Keep `public/`, `server/`, `test/`, `README.md` and `vercel.json` at the top level.
 2. [Import the repository into Vercel](https://vercel.com/new). Keep the repository root as the project root. The included configuration selects **Other** and serves `public`. Leave the Build Command empty.
 3. Deploy. Open the resulting URL on a computer and a phone. Changes pushed to the connected production branch normally trigger a new deployment.
 
@@ -34,7 +53,7 @@ This publishes the game client. With the supplied settings, each visitor gets a 
 
 ## Test a shared room on one computer
 
-Use Node.js 22 or newer. Run this from the extracted folder. There are no npm packages to install.
+Use Node.js 22 or newer. Run this from the repository root. There are no npm packages to install.
 
 ```sh
 node server/match.cjs
@@ -69,7 +88,8 @@ This is a private playtest implementation. It has no accounts, public matchmakin
 
 | File | What it controls |
 | --- | --- |
-| `public/ring.js` | Shared physics, weapons, bots, pickups and collapse timing |
+| `public/ring.js` | Shared physics, opponents, loot placement and collapse timing |
+| `public/combat.js` | Weapon stats, hit detection, shields, crates and weapon switching |
 | `public/lines.js` | Canvas drawings, characters, camera, ring and map |
 | `public/arc.css`, `public/index.html` | Layout, controls and menus |
 | `public/play.js` | Input, audio, match flow and local records |
